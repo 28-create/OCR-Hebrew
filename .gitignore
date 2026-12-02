@@ -66,3 +66,9 @@ tests-v04-*/
 .ruff_cache/
 benchmarks/local/
 benchmarks/reports/
+aleph/assets/tesseract/
+aleph/assets/licenses/PySide6-Essentials/
+aleph/assets/licenses/numpy/
+aleph/assets/licenses/pillow/
+aleph/assets/licenses/pypdfium2/
+aleph/assets/licenses/shiboken6/

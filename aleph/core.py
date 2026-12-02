@@ -234,8 +234,33 @@ class Result:
         return self.edited_text if self.edited_text is not None else self.candidates[self.selected].text
 
 
-def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform=None) -> Image.Image:
+def _estimate_line_height(gray: Image.Image) -> float:
+    """Estimate median text line height in pixels; returns 0 if no ink is found."""
+    arr = np.asarray(gray, dtype=np.uint8)
+    if arr.size == 0:
+        return 0.0
+    threshold = min(190, int(np.percentile(arr, 75) * 0.82))
+    ink = arr < threshold
+    if int(ink.sum()) < 25:
+        return 0.0
+    row_has_ink = ink.sum(axis=1) > max(1, int(ink.shape[1] * 0.004))
+    edges = np.diff(np.pad(row_has_ink.astype(np.int8), (1, 1)))
+    starts = np.flatnonzero(edges == 1)
+    ends = np.flatnonzero(edges == -1)
+    heights = [int(e - s) for s, e in zip(starts, ends) if e - s >= 3]
+    return float(np.median(heights)) if heights else 0.0
+
+
+def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform=None, upscale: bool = True) -> Image.Image:
     gray = ImageOps.autocontrast(ImageOps.grayscale(image), cutoff=.3)
+    if upscale and max(gray.size) < 2200:
+        line_h = _estimate_line_height(gray)
+        if 0 < line_h < 22 and gray.width * gray.height * 4 <= MAX_PIXELS:
+            scale = 2 if line_h >= 12 else 3
+            if gray.width * scale <= 4000 and gray.height * scale <= 4000:
+                gray = gray.resize((gray.width * scale, gray.height * scale), Image.Resampling.BICUBIC)
+                if transform is not None:
+                    transform['scale'] = scale
     if deskew and min(gray.size) > 150:
         small = gray.copy()
         small.thumbnail((1000, 1000))
@@ -309,19 +334,13 @@ def run_tesseract(image: Image.Image, lang: str, psm: int, cancel: threading.Eve
 
 def recognize(image: Image.Image, options: Options, cancel: threading.Event, progress=lambda value: None,
               raw=None, draft_callback=None) -> list[Candidate]:
-    if options.pipeline == 'faithful':
+    if options.pipeline in ('faithful', 'tesseract'):
         try:
             from ocr.faithful import recognize_faithful
         except ImportError:  # package layout (python -m aleph.app from the parent dir)
             from aleph.ocr.faithful import recognize_faithful
         return [recognize_faithful(image, options, cancel)]
-    if options.pipeline != 'experimental':
-        raise ValueError('Unknown OCR pipeline')
-    try:
-        from ocr.engine import recognize_blocks
-    except ImportError:  # package layout (python -m aleph.app from the parent dir)
-        from aleph.ocr.engine import recognize_blocks
-    return recognize_blocks(image, options, cancel, progress, raw, draft_callback)
+    raise ValueError(f'Unknown OCR pipeline: {options.pipeline}')
 
 
 def export_docx(path: str, text: str, font='Arial', font_size=14):

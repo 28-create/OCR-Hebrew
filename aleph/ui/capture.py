@@ -5,7 +5,7 @@ import time
 from PySide6.QtCore import QObject, Qt, QRect, Signal, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QWidget, QHBoxLayout, QLabel, QPushButton
-from quick import CaptureOverlay, qimage_to_pil
+from .desktop import CaptureOverlay, qimage_to_pil
 
 try:
     from ctypes import wintypes

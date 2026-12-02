@@ -1,3 +1,3 @@
 """Single product version used by the UI and Windows release packaging."""
 
-VERSION = '0.4.3'
+VERSION = '0.5.0'

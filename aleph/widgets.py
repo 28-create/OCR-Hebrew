@@ -4,7 +4,7 @@ import os
 import sys
 from PySide6.QtGui import QColor, QPen, QBrush, QPixmap, QImage, QPainter, QFont, QIcon, QFontDatabase, QGuiApplication
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QGraphicsView, QGraphicsScene, QGraphicsRectItem
+from PySide6.QtWidgets import QGraphicsView, QGraphicsScene, QGraphicsRectItem, QGraphicsSimpleTextItem
 
 
 def app_icon():
@@ -39,6 +39,7 @@ def pil_pixmap(image):
 class PageView(QGraphicsView):
     selectionChanged = Signal(bool)
     zoomChanged = Signal(int)
+    blocksChanged = Signal(int)
 
     def __init__(self):
         super().__init__()
@@ -54,6 +55,7 @@ class PageView(QGraphicsView):
         self.overlay = None
         self.origin = None
         self.word_highlight = None
+        self._block_entries = []
         self.auto_fit = True
         self.setMinimumWidth(240)
 
@@ -63,11 +65,85 @@ class PageView(QGraphicsView):
         self.overlay = None
         self.selection = None
         self.origin = None
+        self._block_entries = []
         item = self.canvas.addPixmap(pil_pixmap(image))
         self.page_rect = item.boundingRect()
         self.canvas.setSceneRect(self.page_rect.adjusted(-18, -18, 18, 18))
         self.fit_page()
         self.selectionChanged.emit(False)
+        self.blocksChanged.emit(0)
+
+    def set_detected_blocks(self, regions):
+        """Display interactive RTL-numbered block boxes that users can click to toggle."""
+        self.clear_selection()
+        self.clear_blocks()
+        if not regions or self.page_rect.isEmpty():
+            self.blocksChanged.emit(0)
+            return
+        font = QFont('Segoe UI', max(11, int(min(self.page_rect.width(), self.page_rect.height()) * 0.018)), QFont.Weight.Bold)
+        for index, region in enumerate(sorted(regions, key=lambda r: r.order), 1):
+            x0, y0, x1, y1 = region.box
+            rect = QRectF(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+            box_item = QGraphicsRectItem(rect)
+            badge_size = max(24, min(46, int(min(self.page_rect.width(), self.page_rect.height()) * 0.028)))
+            badge_rect = QRectF(max(0, x1 - badge_size), y0, badge_size, badge_size)
+            badge_item = QGraphicsRectItem(badge_rect)
+            label_item = QGraphicsSimpleTextItem(str(index))
+            label_item.setFont(font)
+            label_rect = label_item.boundingRect()
+            label_item.setPos(
+                badge_rect.center().x() - label_rect.width() / 2,
+                badge_rect.center().y() - label_rect.height() / 2,
+            )
+            entry = {
+                'region': region,
+                'enabled': True,
+                'rect': rect,
+                'box_item': box_item,
+                'badge_item': badge_item,
+                'label_item': label_item,
+            }
+            self._style_block_entry(entry)
+            self.canvas.addItem(box_item)
+            self.canvas.addItem(badge_item)
+            self.canvas.addItem(label_item)
+            self._block_entries.append(entry)
+        self.blocksChanged.emit(len(self._block_entries))
+
+    def _style_block_entry(self, entry):
+        if entry['enabled']:
+            pen = QPen(QColor('#146b5b'), 2.5)
+            pen.setCosmetic(True)
+            entry['box_item'].setPen(pen)
+            entry['box_item'].setBrush(QBrush(QColor(20, 107, 91, 36)))
+            entry['badge_item'].setPen(QPen(Qt.PenStyle.NoPen))
+            entry['badge_item'].setBrush(QBrush(QColor('#146b5b')))
+            entry['label_item'].setBrush(QBrush(QColor('#ffffff')))
+        else:
+            pen = QPen(QColor('#8c9690'), 2, Qt.PenStyle.DashLine)
+            pen.setCosmetic(True)
+            entry['box_item'].setPen(pen)
+            entry['box_item'].setBrush(QBrush(QColor(140, 150, 144, 24)))
+            entry['badge_item'].setPen(QPen(Qt.PenStyle.NoPen))
+            entry['badge_item'].setBrush(QBrush(QColor('#8c9690')))
+            entry['label_item'].setBrush(QBrush(QColor('#f4f6f4')))
+
+    def active_blocks(self):
+        return [entry['region'] for entry in self._block_entries if entry['enabled']]
+
+    def has_blocks(self):
+        return bool(self._block_entries)
+
+    def clear_blocks(self):
+        for entry in self._block_entries:
+            for key in ('box_item', 'badge_item', 'label_item'):
+                item = entry.get(key)
+                if item is not None:
+                    self.canvas.removeItem(item)
+        had = bool(self._block_entries)
+        self._block_entries = []
+        if had:
+            self.blocksChanged.emit(0)
 
     def set_highlight(self, box):
         if self.word_highlight is not None:
@@ -107,6 +183,13 @@ class PageView(QGraphicsView):
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and not self.page_rect.isEmpty():
             point = self.mapToScene(event.position().toPoint())
+            if self._block_entries:
+                for entry in reversed(self._block_entries):
+                    if entry['rect'].contains(point):
+                        entry['enabled'] = not entry['enabled']
+                        self._style_block_entry(entry)
+                        self.blocksChanged.emit(len(self.active_blocks()))
+                        return
             if self.page_rect.contains(point):
                 self.clear_selection()
                 self.origin = point
@@ -159,7 +242,9 @@ class PageView(QGraphicsView):
         self.canvas.clear()
         self.page_rect = QRectF()
         self.selection = self.overlay = self.origin = self.word_highlight = None
+        self._block_entries = []
         self.selectionChanged.emit(False)
+        self.blocksChanged.emit(0)
 
 
 STYLE = '''

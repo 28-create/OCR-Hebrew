@@ -165,7 +165,7 @@ def test_rerun_preserves_the_first_raw_reading(window, monkeypatch):
 def test_settings_are_grouped_and_main_bar_is_simple(window):
     dialog = SettingsDialog(window)
     tabs = dialog.findChild(QTabWidget)
-    assert tabs.count() == 5
+    assert tabs.count() == 6
     assert window.settings.value('v04_script', 'auto') == 'auto'
     assert not hasattr(window, 'display')
     assert not hasattr(window, 'resolution_combo')
