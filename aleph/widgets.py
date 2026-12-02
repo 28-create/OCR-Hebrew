@@ -3,7 +3,6 @@ from pathlib import Path
 import os
 import sys
 from PySide6.QtGui import QColor, QPen, QBrush, QPixmap, QImage, QPainter, QFont, QIcon, QFontDatabase, QGuiApplication
-from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QGraphicsView, QGraphicsScene, QGraphicsRectItem, QGraphicsSimpleTextItem
 
 
@@ -12,13 +11,8 @@ def app_icon():
     icon = QIcon(str(root / 'assets/app.ico'))
     if not icon.isNull():
         return icon
-    pixmap = QPixmap(512, 512)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    QSvgRenderer(str(root / 'assets/logo.svg')).render(painter)
-    painter.end()
-    return QIcon(pixmap)
+    pixmap = QPixmap(str(root / 'assets/logo.png'))
+    return QIcon(pixmap) if not pixmap.isNull() else QIcon()
 
 
 def init_fonts():

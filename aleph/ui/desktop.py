@@ -4,7 +4,6 @@ from __future__ import annotations
 import ctypes
 import sys
 
-import numpy as np
 from PIL import Image
 from PySide6.QtCore import Qt, QRect, QRectF, Signal, QAbstractNativeEventFilter
 from PySide6.QtGui import QColor, QPainter, QPen, QFont, QKeySequence, QGuiApplication
@@ -18,11 +17,16 @@ except ImportError:  # non-Windows platforms
 
 def qimage_to_pil(image) -> Image.Image:
     converted = image.convertToFormat(image.Format.Format_RGBA8888)
-    array = np.frombuffer(converted.bits(), dtype=np.uint8).reshape(
-        converted.height(), converted.bytesPerLine()
-    )
-    rgba = array[:, :converted.width() * 4].reshape(converted.height(), converted.width(), 4).copy()
-    return Image.fromarray(rgba, 'RGBA').convert('RGB')
+    raw = bytes(converted.constBits())
+    return Image.frombuffer(
+        'RGBA',
+        (converted.width(), converted.height()),
+        raw,
+        'raw',
+        'RGBA',
+        converted.bytesPerLine(),
+        1,
+    ).convert('RGB')
 
 
 class CaptureOverlay(QWidget):

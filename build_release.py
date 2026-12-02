@@ -61,6 +61,8 @@ def copy(source, destination):
 
 def prepare():
     subprocess.run([sys.executable, str(ROOT / 'make_logo.py')], check=True)
+    if ASSETS.exists():
+        shutil.rmtree(ASSETS)
     OUTPUT.mkdir(exist_ok=True)
     engine = SOURCE / 'assets/tesseract'
     available = {item.name.lower(): item for item in engine.iterdir() if item.is_file()}
@@ -78,12 +80,12 @@ def prepare():
         binary.close()
     for file in (engine / 'tessdata').glob('*.traineddata'):
         copy(file, ASSETS / 'tesseract/tessdata' / file.name)
-    for name in ['demo.png', 'demo-square.png', 'demo-rashi.png', 'demo-truth.json', 'logo.svg', 'logo.png', 'app.ico', 'sources.json']:
+    for name in ['demo-square.png', 'demo-rashi.png', 'demo-truth.json', 'logo.svg', 'logo.png', 'app.ico', 'sources.json']:
         copy(SOURCE / 'assets' / name, ASSETS / name)
     for file in (SOURCE / 'assets/licenses').rglob('*'):
         if file.is_file():
             copy(file, ASSETS / 'licenses' / file.relative_to(SOURCE / 'assets/licenses'))
-    for package in ['PySide6-Essentials', 'shiboken6', 'numpy', 'pillow', 'pypdfium2']:
+    for package in ['PySide6-Essentials', 'shiboken6', 'pillow', 'pypdfium2']:
         distribution = importlib.metadata.distribution(package)
         for file in distribution.files or []:
             if any(word in str(file).lower() for word in ['license', 'copying', 'notice']):

@@ -39,7 +39,6 @@ from domain.session import CaptureRecord, RawReading
 from domain.text import edit_hidden
 from ocr.backends import VisionApiBackend
 from ocr.faithful import FaithfulWorker
-from ocr.segmentation import segment
 from ocr.vision_api import AiConfig
 from version import VERSION
 from widgets import PageView, app_icon
@@ -546,6 +545,8 @@ class MainWindow(QMainWindow):
     def detect_blocks(self):
         if self.worker or not self.current_record or self.current_record.image is None:
             return
+        from ocr.segmentation import segment
+
         regions = segment(self.current_record.image, 'auto')
         if not regions:
             self.status.setText(self.t('no_blocks_detected'))

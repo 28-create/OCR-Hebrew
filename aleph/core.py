@@ -16,13 +16,29 @@ import unicodedata
 import zipfile
 from xml.sax.saxutils import escape
 
-import numpy as np
-from PIL import Image, ImageOps, ImageFilter
-import pypdfium2 as pdfium
+from PIL import Image, ImageChops, ImageOps, ImageFilter
 
 PDF_LOCK = threading.RLock()
 ASSETS = Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'assets'
 MAX_PIXELS = 28_000_000
+
+
+def _pdfium():
+    import pypdfium2 as pdfium
+    return pdfium
+
+
+def _hist_percentile(histogram: list[int], pct: float) -> float:
+    total = sum(histogram)
+    if not total:
+        return 255.0
+    target = total * (pct / 100.0)
+    acc = 0
+    for level, count in enumerate(histogram):
+        acc += count
+        if acc >= target:
+            return float(level)
+    return 255.0
 
 
 class Cancelled(Exception):
@@ -109,6 +125,7 @@ class Document:
     def __post_init__(self):
         self.is_pdf = Path(self.path).suffix.lower() == '.pdf'
         if self.is_pdf:
+            pdfium = _pdfium()
             with PDF_LOCK, pdfium.PdfDocument(self.path, password=self.password) as doc:
                 self.pages = len(doc)
         else:
@@ -121,6 +138,7 @@ class Document:
         if not 0 <= index < self.pages:
             raise ValueError('Numéro de page incorrect.')
         if self.is_pdf:
+            pdfium = _pdfium()
             with PDF_LOCK, pdfium.PdfDocument(self.path, password=self.password) as doc:
                 page = doc[index]
                 w, h = page.get_size()
@@ -150,6 +168,7 @@ class Document:
     def extract(self, index: int) -> str:
         if not self.is_pdf:
             return ''
+        pdfium = _pdfium()
         with PDF_LOCK, pdfium.PdfDocument(self.path, password=self.password) as doc:
             page = doc[index]
             textpage = page.get_textpage()
@@ -235,20 +254,43 @@ class Result:
 
 
 def _estimate_line_height(gray: Image.Image) -> float:
-    """Estimate median text line height in pixels; returns 0 if no ink is found."""
-    arr = np.asarray(gray, dtype=np.uint8)
-    if arr.size == 0:
+    """Estimate median text line height in pixels using pure Pillow; returns 0 if no ink."""
+    w, h = gray.size
+    if w == 0 or h == 0:
         return 0.0
-    threshold = min(190, int(np.percentile(arr, 75) * 0.82))
-    ink = arr < threshold
-    if int(ink.sum()) < 25:
+    threshold = min(190, int(_hist_percentile(gray.histogram(), 75) * 0.82))
+    ink_img = gray.point(lambda p: 1 if p < threshold else 0)
+    raw = ink_img.tobytes()
+    total_ink = raw.count(1)
+    if total_ink < 25:
         return 0.0
-    row_has_ink = ink.sum(axis=1) > max(1, int(ink.shape[1] * 0.004))
-    edges = np.diff(np.pad(row_has_ink.astype(np.int8), (1, 1)))
-    starts = np.flatnonzero(edges == 1)
-    ends = np.flatnonzero(edges == -1)
-    heights = [int(e - s) for s, e in zip(starts, ends) if e - s >= 3]
-    return float(np.median(heights)) if heights else 0.0
+    min_row_ink = max(1, int(w * 0.004))
+    heights = []
+    run = 0
+    for offset in range(0, len(raw), w):
+        if raw.count(1, offset, offset + w) > min_row_ink:
+            run += 1
+        elif run:
+            if run >= 3:
+                heights.append(run)
+            run = 0
+    if run >= 3:
+        heights.append(run)
+    if not heights:
+        return 0.0
+    heights.sort()
+    mid = len(heights) // 2
+    return float(heights[mid]) if len(heights) % 2 else (heights[mid - 1] + heights[mid]) / 2.0
+
+
+def _row_variance(binary_img: Image.Image) -> float:
+    w, h = binary_img.size
+    if h == 0:
+        return 0.0
+    raw = binary_img.tobytes()
+    counts = [raw.count(1, offset, offset + w) for offset in range(0, len(raw), w)]
+    mean = sum(counts) / h
+    return sum((c - mean) ** 2 for c in counts) / h
 
 
 def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform=None, upscale: bool = True) -> Image.Image:
@@ -263,23 +305,26 @@ def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform
                     transform['scale'] = scale
     if deskew and min(gray.size) > 150:
         small = gray.copy()
-        small.thumbnail((1000, 1000))
-        small = small.point(lambda x: 0 if x < 170 else 255)
+        small.thumbnail((700, 700))
+        small_bin = small.point(lambda x: 1 if x < 170 else 0)
+
         def score(angle):
-            rotated = np.asarray(small.rotate(angle, resample=Image.Resampling.NEAREST, fillcolor=255))
-            return float(np.var((rotated < 128).sum(axis=1)))
-        baseline = score(0)
-        angles = np.arange(-3, 3.01, .5)
+            rotated = small_bin.rotate(angle, resample=Image.Resampling.NEAREST, fillcolor=0)
+            return _row_variance(rotated)
+
+        baseline = score(0.0)
+        angles = [i * 0.5 for i in range(-6, 7)]
         best = max(angles, key=score)
         if best and score(best) > baseline * 1.08:
             gray = gray.rotate(float(best), resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
             if transform is not None:
                 transform['angle'] = float(best)
     if binary:
-        # Local background normalization retains fine Rashi strokes on yellowed paper.
+        # Local background normalization in pure Pillow C (retains fine Rashi strokes on yellowed paper).
         background = gray.filter(ImageFilter.GaussianBlur(18))
-        normalized = np.clip(np.asarray(gray, dtype=float) * 245 / np.maximum(np.asarray(background, dtype=float), 1), 0, 255)
-        gray = Image.fromarray(normalized.astype('uint8')).point(lambda x: 0 if x < 180 else 255)
+        threshold_map = background.point(lambda b: int((max(b, 1) * 180) // 245))
+        diff = ImageChops.subtract(threshold_map, gray)
+        gray = diff.point(lambda d: 0 if d > 0 else 255)
     return ImageOps.expand(gray, border=24, fill='white')
 
 
@@ -291,18 +336,19 @@ def engine_path() -> Path:
 
 
 def run_tesseract(image: Image.Image, lang: str, psm: int, cancel: threading.Event, label: str,
-                  preserve_text: bool = False, dpi: int = 360) -> Candidate:
+                  preserve_text: bool = False, dpi: int = 360, omp_threads: int = 2) -> Candidate:
     if cancel.is_set():
         raise Cancelled()
     with tempfile.TemporaryDirectory(prefix='aleph-ocr-') as folder:
         folder = Path(folder)
-        source = folder / 'page.png'
+        source = folder / 'page.bmp'
         output = folder / 'result'
-        image.save(source, dpi=(dpi, dpi))
+        image.save(source, format='BMP')
         command = [str(engine_path()), str(source), str(output), '--tessdata-dir', str(ASSETS / 'tesseract' / 'tessdata'),
-                   '-l', lang, '--oem', '1', '--psm', str(psm), '-c', 'tessedit_create_txt=1', '-c', 'tessedit_create_tsv=1']
+                   '-l', lang, '--oem', '1', '--psm', str(psm), '--dpi', str(dpi),
+                   '-c', 'tessedit_create_txt=1', '-c', 'tessedit_create_tsv=1']
         env = os.environ.copy()
-        env['OMP_THREAD_LIMIT'] = '2'
+        env['OMP_THREAD_LIMIT'] = str(max(1, int(omp_threads)))
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         with (folder / 'errors.log').open('wb') as error_file:
             process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=error_file, env=env, creationflags=flags)
