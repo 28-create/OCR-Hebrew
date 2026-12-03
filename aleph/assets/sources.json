@@ -24,10 +24,10 @@
     "sha256": "907743d98915c91a3906dfbf6e48b97598346698fe53aaa797e1a064ffcac913"
   },
   {
-    "file": "tesseract/tessdata/heb_rashi.traineddata",
-    "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_contrib/dfae088deccd8a1b2b16027f8ff4fec782099e4e/heb_rashi/best/heb_rashi.traineddata",
-    "size": 6367005,
-    "sha256": "c3bdf2c4188e037838e027de419e6e8ca663f1168fef3d09df1a3a46afab6c50"
+    "file": "tesseract/tessdata/DictaRashi.traineddata",
+    "url": "https://github.com/Dicta-Israel-Center-for-Text-Analysis/dicta_ocr/raw/main/models/DictaRashi.traineddata",
+    "size": 3098387,
+    "sha256": "2ae365e2e434fe91ec71180a13fa29cb2922abd01c651870afe704397eba5e7a"
   },
   {
     "file": "licenses/tessdata-LICENSE.txt",

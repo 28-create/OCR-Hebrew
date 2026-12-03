@@ -23,6 +23,8 @@ _cache: OrderedDict[str, Any] = OrderedDict()
 _lock = threading.Lock()
 CACHE_LIMIT = 16
 _last_auto_script = 'square'
+RASHI_MODEL = 'DictaRashi'
+SUPPORTED_LANGS = {'heb', 'DictaRashi', 'heb_rashi', 'eng', 'fra'}
 
 _FINAL_LETTERS = set('ךםןףץ')
 _HEB_LETTER_RE = re.compile(r'[\u05d0-\u05ea]')
@@ -166,9 +168,9 @@ def resolved_script(options, image=None):
 
 
 def model_string(script, options):
-    bases = {'rashi': ['heb_rashi'], 'mixed': ['heb', 'heb_rashi']}.get(script, ['heb'])
+    bases = {'rashi': [RASHI_MODEL], 'mixed': ['heb', RASHI_MODEL]}.get(script, ['heb'])
     langs = set(getattr(options, 'languages', ()) or ())
-    if langs and not langs <= {'heb', 'heb_rashi', 'eng', 'fra'}:
+    if langs and not langs <= SUPPORTED_LANGS:
         raise ValueError('Select at least one supported OCR language.')
     latin = [code for code in ('eng', 'fra') if code in langs]
     return '+'.join(bases + latin)
@@ -190,7 +192,7 @@ def _can_arbitrate_hebrew(options) -> bool:
     if options.script != 'auto':
         return False
     langs = set(getattr(options, 'languages', ()) or ())
-    return (not langs) or {'heb', 'heb_rashi'} <= langs
+    return (not langs) or ('heb' in langs and bool(langs & {RASHI_MODEL, 'heb_rashi'}))
 
 
 def _call_tesseract(run_tesseract, image, model, psm, cancel, label, dpi, omp_threads):
@@ -283,11 +285,16 @@ def recognize_faithful(image, options, cancel, *, use_cache=True, diagnostics=No
     )
     result.model = model
 
+    # In auto mode, verify the alternative Hebrew script if confidence is not decisively high.
+    needs_alt_check = (
+        (script == 'rashi' and result.confidence < 89)
+        or (script == 'square' and (result.confidence < 84 or (visual_label == 'uncertain' and result.confidence < 88)))
+    )
     if (
         ink_present
         and _can_arbitrate_hebrew(options)
         and script in ('square', 'rashi')
-        and (result.confidence < 78 or (visual_label == 'uncertain' and result.confidence < 86))
+        and needs_alt_check
     ):
         alt_script = 'rashi' if script == 'square' else 'square'
         alt_model = model_string(alt_script, options)
@@ -303,19 +310,23 @@ def recognize_faithful(image, options, cancel, *, use_cache=True, diagnostics=No
     if options.script == 'auto' and ink_present and script in ('square', 'rashi') and result.confidence >= 84:
         _last_auto_script = script
 
-    if (
-        ink_present
-        and getattr(options, 'enhanced', False)
-        and result.confidence < 82
-        and _needs_local_binarization(image)
-    ):
-        bin_prepared = preprocess(image, deskew=deskew, binary=True)
-        bin_cand = _call_tesseract(
-            run_tesseract, bin_prepared, model, 6, cancel, 'OCR local contrast', options.dpi, omp_threads
+    # Quality enhancement retry on difficult / low-contrast / slightly blurred scans.
+    if ink_present and getattr(options, 'enhanced', False) and result.confidence < 91:
+        use_binary = _needs_local_binarization(image)
+        retry_prepared = preprocess(image, deskew=deskew, binary=use_binary, sharpen=not use_binary)
+        retry_cand = _call_tesseract(
+            run_tesseract,
+            retry_prepared,
+            model,
+            6,
+            cancel,
+            'OCR local contrast' if use_binary else 'OCR sharp',
+            options.dpi,
+            omp_threads,
         )
-        bin_cand.model = model
-        if hebrew_plausibility_score(bin_cand) > hebrew_plausibility_score(result) + 3.0:
-            result = bin_cand
+        retry_cand.model = model
+        if hebrew_plausibility_score(retry_cand) > hebrew_plausibility_score(result) + 2.0:
+            result = retry_cand
 
     if diagnostics is not None:
         diagnostics['script'] = script

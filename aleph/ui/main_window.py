@@ -337,11 +337,11 @@ class MainWindow(QMainWindow):
     def v04_languages(self):
         script = self.settings.value('v04_script', 'auto')
         if script == 'rashi':
-            base = ['heb_rashi']
+            base = ['DictaRashi']
         elif script == 'square':
             base = ['heb']
         else:
-            base = ['heb', 'heb_rashi']
+            base = ['heb', 'DictaRashi']
         latin = []
         if self.settings.value('v04_eng', False, type=bool):
             latin.append('eng')

@@ -1,4 +1,4 @@
-Aleph OCR 0.2.0 — Composants tiers
+Aleph OCR 0.6.0 — Composants tiers
 
 Tesseract 5.5.0.20241111 — Apache-2.0
 https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.0
@@ -7,13 +7,14 @@ https://github.com/tesseract-ocr/tesseract
 https://github.com/UB-Mannheim/tesseract
 Les dépendances Windows proviennent de la distribution officielle ci-dessus.
 
-Modèles hébreu et anglais tessdata_best — Apache-2.0
+Modèles hébreu, français et anglais tessdata_best — Apache-2.0
 https://github.com/tesseract-ocr/tessdata_best
 
-Modèle Rachi — AvtechScientific / Pninim — Apache-2.0
-https://github.com/tesseract-ocr/tessdata_contrib/pull/6
-Révision : dfae088deccd8a1b2b16027f8ff4fec782099e4e
-Le document Rashi-TRAINING.md est conservé avec ses crédits.
+Modèle Rachi — DictaRashi (DICTA: The Israel Center for Text Analysis) — CC BY-NC 4.0
+https://github.com/Dicta-Israel-Center-for-Text-Analysis/dicta_ocr
+Rapport technique : https://arxiv.org/abs/2611.29760
+SHA-256 : 2ae365e2e434fe91ec71180a13fa29cb2922abd01c651870afe704397eba5e7a
+Le fichier DictaRashi-LICENSE.txt est conservé avec ses crédits.
 
 Qt / PySide6 Essentials et Shiboken 6.11.2 — LGPL-3.0 (ou licence commerciale)
 https://code.qt.io/cgit/pyside/pyside-setup.git/

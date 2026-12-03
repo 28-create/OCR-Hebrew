@@ -57,7 +57,7 @@ def test_one_model_one_rectangle_exact_raw_and_cache(monkeypatch):
     options = Options(script='rashi', layout='block', dpi=300, pipeline='faithful')
     result = core.recognize(image, options, threading.Event())
     assert len(result) == 1 and result[0].text == 'וְלְמָה גֶּזר עַלִיהֶם...\nכַּשעְלֶה סנֶחריב'
-    assert seen == [(core.preprocess(image, False).tobytes(), 'heb_rashi', 6, True, 300)]
+    assert seen == [(core.preprocess(image, False).tobytes(), 'DictaRashi', 6, True, 300)]
     result[0].text = 'une correction inventée'
     reused = recognize_faithful(image, options, threading.Event())
     assert reused.text != result[0].text and len(seen) == 1
@@ -157,7 +157,7 @@ def test_rerun_preserves_the_first_raw_reading(window, monkeypatch):
     window.settings.setValue('v04_script', 'rashi')
     window.recognize()
     wait_ocr(window)
-    assert len(window.records) == 2 and calls == ['heb', 'heb_rashi']
+    assert len(window.records) == 2 and calls == ['heb', 'DictaRashi']
     assert first.raw_text == 'הטקסט הראשון'
     assert window.current_record.raw_text == 'טקסט חדש'
 
@@ -241,8 +241,8 @@ def test_automatic_script_picks_square_or_rashi():
     square = Image.open(ASSETS / 'demo-square.png').convert('RGB')
     rashi = Image.open(ASSETS / 'demo-rashi.png').convert('RGB')
     assert model_for(Options(script='auto'), square) == 'heb'
-    assert model_for(Options(script='auto'), rashi) == 'heb_rashi'
-    assert model_for(Options(script='rashi'), square) == 'heb_rashi'
+    assert model_for(Options(script='auto'), rashi) == 'DictaRashi'
+    assert model_for(Options(script='rashi'), square) == 'DictaRashi'
 
 
 def test_capture_starts_reading_automatically(window):

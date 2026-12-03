@@ -90,8 +90,10 @@ def test_preprocess_upscales_small_text_only():
 
 
 def test_plausibility_score_and_auto_rashi_arbitration(monkeypatch):
+    import ocr.faithful as faithful_mod
+    faithful_mod._last_auto_script = 'square'
     bad_square = Candidate('עסלת י"ם 8 0 כפ 6', 61.0, [], 'OCR brut', 6, model='heb')
-    good_rashi = Candidate('עשרת י״ת טוב ונכון מאד', 94.0, [], 'OCR brut', 5, model='heb_rashi')
+    good_rashi = Candidate('עשרת י״ת טוב ונכון מאד', 94.0, [], 'OCR brut', 5, model='DictaRashi')
     assert hebrew_plausibility_score(good_rashi) > hebrew_plausibility_score(bad_square)
 
     calls = []
@@ -108,9 +110,23 @@ def test_plausibility_score_and_auto_rashi_arbitration(monkeypatch):
     img = Image.new('RGB', (300, 120), 'white')
     ImageDraw.Draw(img).rectangle((20, 30, 280, 90), fill='black')
     result = recognize_faithful(img, Options(script='auto', enhanced=False), threading.Event(), use_cache=False)
-    assert calls == ['heb', 'heb_rashi']
-    assert result.model == 'heb_rashi'
+    assert calls == ['heb', 'DictaRashi']
+    assert result.model == 'DictaRashi'
     assert 'עשרת' in result.text
+
+
+def test_dictarashi_eliminates_classic_dalet_resh_pe_ayin_confusions():
+    rashi_img = Image.open(ASSETS / 'demo-rashi.png').convert('RGB')
+    square_img = Image.open(ASSETS / 'demo-square.png').convert('RGB')
+    res_rashi = recognize_faithful(rashi_img, Options(script='auto', enhanced=True), threading.Event(), use_cache=False)
+    normalized = hebrew_typography(res_rashi.text)
+    assert res_rashi.model == 'DictaRashi'
+    for expected_word in ('פירוש', 'הדברים', 'אדם', 'ללמוד', 'בדברים', 'רש״י'):
+        assert expected_word in normalized, f'Missing {expected_word} in: {normalized}'
+    # Consecutive square Hebrew capture after Rashi must still switch cleanly back to 'heb'.
+    res_square = recognize_faithful(square_img, Options(script='auto', enhanced=True), threading.Event(), use_cache=False)
+    assert res_square.model == 'heb'
+    assert 'ברוכים הבאים' in res_square.text
 
 
 def test_dpapi_secret_roundtrip():
@@ -192,7 +208,7 @@ def test_quick_script_selector_and_auto_copy(window, monkeypatch):
     window.settings.setValue('v05_auto_copy', True)
 
     def fake_engine(img, lang, psm, cancel, label, preserve_text=False, dpi=360):
-        assert lang == 'heb_rashi'
+        assert lang == 'DictaRashi'
         return Candidate('פירוש רש״י', 95.0, [], label, 2)
 
     monkeypatch.setattr(core, 'run_tesseract', fake_engine)

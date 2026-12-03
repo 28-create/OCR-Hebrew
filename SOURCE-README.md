@@ -1,10 +1,15 @@
-# Aleph OCR v0.5 — sources
+# Aleph OCR v0.6 — sources
 
 Application Windows hors ligne par défaut pour l'OCR hébreu carré et Rachi,
+propulsée par **DictaRashi** (DICTA — entraîné sur plus d'un million de lignes de livres rabbiniques),
 avec détection visuelle des blocs multi-colonnes RTL et mode « Haute précision IA »
 100 % optionnel (clé API utilisateur ou serveur local compatible OpenAI/Ollama).
 
-## Nouveautés de la v0.5.0
+## Nouveautés de la v0.6.0
+
+- **Modèle Rachi de référence : DictaRashi** (CC BY-NC 4.0) : remplace l'ancien `heb_rashi` (2× plus léger, `3,1 Mo` au lieu de `6,4 Mo`) et élimine les confusions classiques (`ד/ר`, `פ/ע`, mots carrés dans un paragraphe Rachi) — **100 %** sur `demo-rashi`, **99,51 %** sur la grande colonne *Chaar HaKavanot*, **99,62 %** sur les notes mixtes carré/Rachi.
+- **Prétraitement calibré** : normalisation bidirectionnelle de la hauteur de ligne vers la plage optimale Tesseract LSTM, netteté adaptative sur scans flous, et normalisation typographique des abréviations (`רש""י` / `רשייי` → `רש״י`).
+- **Zéro dépendance `numpy` & poids ultra-léger** (~53 Mo installateur / ~62 Mo portable), chargement différé PDF et format `BMP` direct vers Tesseract.
 
 - **Arbitrage automatique Carré / Rachi** : en mode `Auto`, quand un scan ancien est ambigu ou produit une confiance faible, Aleph OCR compare rapidement `heb` et `heb_rashi` (par bande représentative sur les grandes colonnes) à l'aide d'un score de plausibilité hébraïque (sans dictionnaire ni remplacement de mots). Sur le benchmark réel *Chaar HaKavanot* (p. 185), la précision passe de ~67–74 % à **97,6–98,9 %** hors ligne.
 - **Prétraitement adaptatif** : agrandissement automatique des petites captures d'écran, redressement optionnel (`deskew`) et normalisation locale du contraste sur les scans jaunis/peu contrastés.

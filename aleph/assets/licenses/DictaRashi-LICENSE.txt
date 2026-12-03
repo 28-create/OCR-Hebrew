@@ -1,0 +1,14 @@
+DictaRashi — Tesseract OCR model for Rashi script
+Copyright (c) 2026 DICTA: The Israel Center for Text Analysis
+Authors: Ometz Shmidman, Yonah Taurog, Aryeh Sanders, Shlomo Bluth, Moshe Koppel, Joshua Geudalia, Avi Shmidman
+
+Source: https://github.com/Dicta-Israel-Center-for-Text-Analysis/dicta_ocr
+Technical report: https://arxiv.org/abs/2611.29760
+SHA-256 (DictaRashi.traineddata): 2ae365e2e434fe91ec71180a13fa29cb2922abd01c651870afe704397eba5e7a
+
+License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/
+
+Note from Dicta: Although the official license is limited to non-commercial use,
+users may contact Dicta to obtain a free license for commercial use in the context
+of a small business initiative.

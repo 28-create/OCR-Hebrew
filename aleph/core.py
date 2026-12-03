@@ -67,10 +67,12 @@ def without_nikud(text: str) -> str:
 
 def hebrew_typography(text: str) -> str:
     """Apply conservative, local Hebrew punctuation rules without changing words."""
-    # Double quote between Hebrew letters is the Hebrew acronym mark.
-    text = re.sub(r'(?<=[\u05d0-\u05ea])["”](?=[\u05d0-\u05ea])', '״', text)
-    # Apostrophe after one Hebrew letter is the Hebrew geresh.
-    text = re.sub(r'(?<=[\u05d0-\u05ea])[' + "'’" + r'](?=\s|$|[.,:;!?])', '׳', text)
+    # Single or doubled ASCII quotes between Hebrew letters -> Hebrew gershayim (״).
+    text = re.sub(r'(?<=[\u05d0-\u05ea])(?:""|\'\'|["”])(?=[\u05d0-\u05ea])', '״', text)
+    # Three trailing yods after a Hebrew letter (e.g. רשייי) is a misread gershayim + yod (רש״י).
+    text = re.sub(r'(?<=[\u05d0-\u05ea])ייי(?=\s|$|[.,:;!?)\]])', '״י', text)
+    # Apostrophe after one Hebrew letter -> Hebrew geresh (׳).
+    text = re.sub(r'(?<=[\u05d0-\u05ea])[' + "'’" + r'](?=\s|$|[.,:;!?)\]])', '׳', text)
     return text
 
 
@@ -185,7 +187,7 @@ class Options:
     dpi: int = 360
     enhanced: bool = True
     deskew: bool = True
-    languages: tuple[str, ...] = ('heb', 'heb_rashi')
+    languages: tuple[str, ...] = ('heb', 'DictaRashi')
     profile: str = 'torah'
     typography: str = 'auto'
     ignore_running_headers: bool = True
@@ -293,14 +295,23 @@ def _row_variance(binary_img: Image.Image) -> float:
     return sum((c - mean) ** 2 for c in counts) / h
 
 
-def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform=None, upscale: bool = True) -> Image.Image:
+def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform=None,
+               upscale: bool = True, sharpen: bool = False) -> Image.Image:
     gray = ImageOps.autocontrast(ImageOps.grayscale(image), cutoff=.3)
-    if upscale and max(gray.size) < 2200:
+    if upscale:
         line_h = _estimate_line_height(gray)
-        if 0 < line_h < 22 and gray.width * gray.height * 4 <= MAX_PIXELS:
-            scale = 2 if line_h >= 12 else 3
-            if gray.width * scale <= 4000 and gray.height * scale <= 4000:
-                gray = gray.resize((gray.width * scale, gray.height * scale), Image.Resampling.BICUBIC)
+        if 0 < line_h < 25:
+            scale = min(3.5, 34.0 / line_h)
+            nw, nh = int(round(gray.width * scale)), int(round(gray.height * scale))
+            if nw <= 4200 and nh <= 6000 and nw * nh <= MAX_PIXELS:
+                gray = gray.resize((nw, nh), Image.Resampling.BICUBIC)
+                if transform is not None:
+                    transform['scale'] = scale
+        elif line_h > 56:
+            scale = max(0.55, 42.0 / line_h)
+            nw, nh = int(round(gray.width * scale)), int(round(gray.height * scale))
+            if nw >= 40 and nh >= 20:
+                gray = gray.resize((nw, nh), Image.Resampling.LANCZOS)
                 if transform is not None:
                     transform['scale'] = scale
     if deskew and min(gray.size) > 150:
@@ -319,6 +330,8 @@ def preprocess(image: Image.Image, deskew: bool, binary: bool = False, transform
             gray = gray.rotate(float(best), resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
             if transform is not None:
                 transform['angle'] = float(best)
+    if sharpen and not binary:
+        gray = gray.filter(ImageFilter.UnsharpMask(radius=0.9, percent=95, threshold=4))
     if binary:
         # Local background normalization in pure Pillow C (retains fine Rashi strokes on yellowed paper).
         background = gray.filter(ImageFilter.GaussianBlur(18))
