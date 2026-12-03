@@ -255,3 +255,64 @@ def test_capture_overlay_hidpi(window, ratio):
     assert rendered.pixelColor(90, 90).red() > 245
     assert rendered.pixelColor(10, 90).red() < 200
     overlay.close()
+
+
+def test_update_version_comparison_and_github_check():
+    from update_check import (
+        check_latest_release,
+        is_allowed_download_url,
+        is_newer_version,
+        parse_version,
+    )
+
+    assert parse_version('v0.6.1') == (0, 6, 1)
+    assert is_newer_version('0.6.1', '0.6.0')
+    assert is_newer_version('v1.0', '0.9.9')
+    assert not is_newer_version('0.6.0', '0.6.0')
+    assert not is_newer_version('0.5.1', '0.6.0')
+    assert is_allowed_download_url('https://github.com/28-create/OCR-Hebrew/releases/download/v0.7.0/AlephOCR-Setup.exe')
+    assert not is_allowed_download_url('http://evil.example/AlephOCR-Setup.exe')
+
+    def fake_fetch(url, timeout):
+        return {
+            'tag_name': 'v0.7.0',
+            'name': 'AlephOCR v0.7.0',
+            'body': 'Améliorations OCR.',
+            'html_url': 'https://github.com/28-create/OCR-Hebrew/releases/tag/v0.7.0',
+            'assets': [
+                {
+                    'name': 'AlephOCR-Setup.exe',
+                    'browser_download_url': 'https://github.com/28-create/OCR-Hebrew/releases/download/v0.7.0/AlephOCR-Setup.exe',
+                },
+                {
+                    'name': 'AlephOCR.exe',
+                    'browser_download_url': 'https://github.com/28-create/OCR-Hebrew/releases/download/v0.7.0/AlephOCR.exe',
+                },
+            ],
+        }
+
+    rel = check_latest_release('0.6.0', fetch_fn=fake_fetch)
+    assert rel is not None and rel.version == '0.7.0'
+    assert rel.setup_url.endswith('AlephOCR-Setup.exe')
+    assert rel.portable_url.endswith('AlephOCR.exe')
+    assert check_latest_release('0.7.0', fetch_fn=fake_fetch) is None
+
+
+def test_update_prompt_and_skip_version(window, monkeypatch):
+    from update_check import ReleaseInfo
+
+    shown = []
+    monkeypatch.setattr(window, '_show_update_dialog', lambda rel: shown.append(rel.version))
+    rel = ReleaseInfo('0.9.0', 'v0.9.0', 'AlephOCR v0.9.0', 'Notes', 'https://github.com/28-create/OCR-Hebrew/releases/tag/v0.9.0')
+
+    # First startup check shows dialog
+    window._on_update_available(rel, manual=False)
+    assert shown == ['0.9.0']
+
+    # Skipped version is suppressed on automatic check, but still shown on manual check
+    window.settings.setValue('v06_skipped_version', '0.9.0')
+    window._on_update_available(rel, manual=False)
+    assert shown == ['0.9.0']
+    window._on_update_available(rel, manual=True)
+    assert shown == ['0.9.0', '0.9.0']
+

@@ -1,8 +1,10 @@
-"""Aleph OCR v0.5: offline-first Hebrew & Rashi OCR with RTL blocks and optional AI vision."""
+"""Aleph OCR v0.6: offline-first Hebrew & Rashi OCR with RTL blocks, optional AI vision, and update check."""
+import os
 from pathlib import Path
 import time
+import webbrowser
 
-from PySide6.QtCore import Qt, QSettings
+from PySide6.QtCore import Qt, QSettings, QTimer
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QDialog,
     QListWidget,
+    QProgressDialog,
 )
 
 from core import (
@@ -61,6 +64,8 @@ class MainWindow(QMainWindow):
         self.page = 0
         self.worker = None
         self._ocr_target = None
+        self._update_worker = None
+        self._download_worker = None
         self._hotkeys = None
         self._text_updating = False
         self._script_updating = False
@@ -74,6 +79,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(720, 490)
         self.setAcceptDrops(True)
         self.status.setText(self.t('ready') + ' · ' + self.t('privacy'))
+        if (
+            QApplication.platformName() != 'offscreen'
+            and self.settings.value('v06_check_updates', True, type=bool)
+        ):
+            QTimer.singleShot(1500, lambda: self.check_for_updates(manual=False))
 
     def t(self, key, **values):
         return tr(key, self.language).format(**values)
@@ -946,11 +956,136 @@ class MainWindow(QMainWindow):
                 self.open_document(url.toLocalFile())
                 break
 
+    def check_for_updates(self, *, manual=False, fetch_fn=None):
+        if self._update_worker is not None:
+            return
+        from update_check import UpdateCheckWorker
+
+        kwargs = {'fetch_fn': fetch_fn} if fetch_fn is not None else {}
+        worker = UpdateCheckWorker(VERSION, manual=manual, **kwargs)
+        worker.updateAvailable.connect(lambda rel: self._on_update_available(rel, manual))
+        if manual:
+            worker.upToDate.connect(lambda: self.status.setText(self.t('update_up_to_date', current=VERSION)))
+            worker.failed.connect(lambda _err: self.status.setText(self.t('update_failed')))
+        worker.finished.connect(self._update_worker_closed)
+        self._update_worker = worker
+        worker.start()
+
+    def _update_worker_closed(self):
+        if self._update_worker is not None:
+            self._update_worker.deleteLater()
+            self._update_worker = None
+
+    def _on_update_available(self, release, manual=False):
+        if not manual and self.settings.value('v06_skipped_version', '') == release.version:
+            return
+        self._show_update_dialog(release)
+
+    def _show_update_dialog(self, release):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.t('update_title'))
+        dialog.setLayoutDirection(self.layoutDirection())
+        dialog.resize(520, 340)
+        layout = QVBoxLayout(dialog)
+
+        summary = QLabel(self.t('update_body', latest=release.version, current=VERSION))
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+
+        if release.notes:
+            notes = QTextEdit(release.notes[:2000])
+            notes.setReadOnly(True)
+            layout.addWidget(notes, 1)
+
+        buttons = QHBoxLayout()
+        download_btn = QPushButton(self.t('update_download'))
+        download_btn.setObjectName('primary')
+        github_btn = QPushButton(self.t('update_github'))
+        skip_btn = QPushButton(self.t('update_skip'))
+        skip_btn.setObjectName('subtle')
+        later_btn = QPushButton(self.t('update_later'))
+
+        def do_download():
+            dialog.accept()
+            if release.setup_url:
+                self._download_and_run_update(release)
+            else:
+                webbrowser.open(release.html_url)
+
+        def do_github():
+            webbrowser.open(release.html_url)
+            dialog.accept()
+
+        def do_skip():
+            self.settings.setValue('v06_skipped_version', release.version)
+            dialog.reject()
+
+        download_btn.clicked.connect(do_download)
+        github_btn.clicked.connect(do_github)
+        skip_btn.clicked.connect(do_skip)
+        later_btn.clicked.connect(dialog.reject)
+        buttons.addWidget(download_btn)
+        buttons.addWidget(github_btn)
+        buttons.addStretch()
+        buttons.addWidget(skip_btn)
+        buttons.addWidget(later_btn)
+        layout.addLayout(buttons)
+        dialog.exec()
+
+    def _download_and_run_update(self, release):
+        if self._download_worker is not None:
+            return
+        from update_check import UpdateDownloadWorker
+
+        filename = f'AlephOCR-Setup-{release.version}.exe'
+        progress = QProgressDialog(self.t('update_downloading', latest=release.version), self.t('cancel'), 0, 100, self)
+        progress.setWindowTitle(self.t('update_title'))
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setValue(0)
+
+        worker = UpdateDownloadWorker(release.setup_url, filename)
+        worker.progress.connect(progress.setValue)
+
+        def on_finished_file(path):
+            progress.close()
+            try:
+                if os.name == 'nt':
+                    os.startfile(path)
+                else:
+                    webbrowser.open(Path(path).as_uri())
+                self.close()
+            except Exception as error:
+                self.show_error(str(error))
+
+        def on_failed(error):
+            progress.close()
+            self.show_error(f'{self.t("update_failed")} ({error})')
+
+        def on_canceled():
+            worker.cancel.set()
+
+        def on_closed():
+            if self._download_worker is not None:
+                self._download_worker.deleteLater()
+                self._download_worker = None
+
+        progress.canceled.connect(on_canceled)
+        worker.finishedFile.connect(on_finished_file)
+        worker.failed.connect(on_failed)
+        worker.finished.connect(on_closed)
+        self._download_worker = worker
+        worker.start()
+
     def closeEvent(self, event):
         if self.worker:
             self.worker.cancel.set()
             event.ignore()
             return
+        if self._download_worker:
+            self._download_worker.cancel.set()
+        if self._update_worker:
+            self._update_worker.wait(300)
         if self._hotkeys:
             QApplication.instance().removeNativeEventFilter(self._hotkeys)
             self._hotkeys.close()

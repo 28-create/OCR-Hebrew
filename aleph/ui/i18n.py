@@ -174,6 +174,18 @@ TEXT.update({
  'deskew_help': ('מיישר אוטומטית סריקות עקומות קלות לפני הזיהוי.', 'Redresse automatiquement les scans légèrement inclinés.', 'Automatically straightens slightly tilted scans.'),
  'enhance_scan': ('שיפור סריקות ישנות', 'Améliorer les scans anciens', 'Enhance old scans'),
  'enhance_scan_help': ('מפעיל נירמול ניגודיות מקומי בעת צורך בסריקות דהויות או צהובות.', 'Active une normalisation locale du contraste sur les scans jaunis ou peu contrastés.', 'Uses local contrast normalization on yellowed or low-contrast scans.'),
+ 'check_updates': ('בדוק עדכונים בהפעלה', 'Vérifier les mises à jour au démarrage', 'Check for updates on startup'),
+ 'check_updates_help': ('בודק מול GitHub Releases אם קיימת גרסה חדשה יותר. אף מסמך לא נשלח; ניתן לכבות בכל עת.', 'Vérifie sur GitHub Releases si une nouvelle version existe. Aucun document n’est envoyé ; désactivable à tout moment.', 'Checks GitHub Releases for a newer version. No document is ever sent; can be turned off anytime.'),
+ 'check_updates_now': ('בדוק עדכונים כעת', 'Vérifier maintenant', 'Check now'),
+ 'update_title': ('גרסה חדשה זמינה', 'Nouvelle version disponible', 'Update available'),
+ 'update_body': ('גרסה {latest} של Aleph OCR זמינה להורדה (הגרסה הנוכחית: {current}).\nהאם תרצו לעדכן עכשיו?', 'Une nouvelle version d’Aleph OCR ({latest}) est disponible (version actuelle : {current}).\nVoulez-vous mettre à jour maintenant ?', 'Aleph OCR {latest} is available (current version: {current}).\nWould you like to update now?'),
+ 'update_download': ('הורד ועדכן', 'Télécharger et mettre à jour', 'Download & update'),
+ 'update_github': ('פתח ב-GitHub', 'Voir sur GitHub', 'Open on GitHub'),
+ 'update_later': ('אחר כך', 'Plus tard', 'Later'),
+ 'update_skip': ('דלג על גרסה זו', 'Ignorer cette version', 'Skip this version'),
+ 'update_downloading': ('מוריד את גרסה {latest}…', 'Téléchargement de la version {latest}…', 'Downloading version {latest}…'),
+ 'update_up_to_date': ('Aleph OCR מעודכן (גרסה {current})', 'Aleph OCR est à jour (version {current})', 'Aleph OCR is up to date (version {current})'),
+ 'update_failed': ('לא ניתן לבדוק עדכונים כעת.', 'Impossible de vérifier les mises à jour.', 'Unable to check for updates right now.'),
 })
 
 

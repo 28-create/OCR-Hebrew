@@ -104,6 +104,10 @@ class SettingsDialog(QDialog):
         )
         check(general, 'v04_always_on_top', 'pin', False, 'top_help')
         check(general, 'start_maximized', 'start_maximized')
+        check(general, 'v06_check_updates', 'check_updates', True, 'check_updates_help')
+        check_now_btn = QPushButton(self.t('check_updates_now'))
+        check_now_btn.clicked.connect(lambda: window.check_for_updates(manual=True))
+        general.addRow(check_now_btn)
 
         # Tab 1: OCR
         ocr = section('ocr_settings')
